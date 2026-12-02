@@ -107,7 +107,7 @@
 
 .workflow { background: #f9f5ed; }
 .workflow-phase {
-  grid-template-columns: 48px minmax(0,1fr);
+  grid-template-columns: 34px minmax(0,1fr);
   gap: 10px;
   padding: 7px 14px;
   min-height: 54px;
@@ -115,35 +115,60 @@
 .workflow-phase:hover:not(:disabled) { background: #f5eadc; }
 .workflow-phase[aria-current] { background: #f7e7da; box-shadow: inset 0 -2px var(--accent); }
 .phase-art {
-  display: block;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  border: 1px solid #ddcdbb;
+  border-radius: 5px;
+  background: #f5ecdf;
+  color: #805640;
+}
+.phase-art i {
   position: relative;
-  overflow: hidden;
-  width: 48px;
-  height: 37px;
-  border: 1px solid #cbb9a4;
-  border-radius: 3px;
-  background: #ead8be;
+  width: 19px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
 }
-.phase-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 53%; }
-.phase-art.material { padding: 2px; background: #fffbf3; }
-.phase-art.composition::after {
+.phase-art.material i {
+  width: 14px;
+  height: 18px;
+  box-shadow: -3px 2px 0 -1px #f5ecdf, -3px 2px 0 currentColor;
+}
+.phase-art i::after {
   content: "";
   position: absolute;
-  inset: 5px;
-  border: 1px dashed #fff4dfdc;
-  border-radius: 1px;
 }
-.phase-art.comparison img + img { position: absolute; inset: 0; clip-path: inset(0 0 0 51%); }
-.phase-art.comparison::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 51%;
+.phase-art.material i::after {
+  inset: 4px 2px auto;
+  height: 1px;
+  background: currentColor;
+  box-shadow: 0 4px currentColor;
+}
+.phase-art.composition i {
+  background: linear-gradient(90deg, transparent 39%, currentColor 39% 45%, transparent 45%);
+}
+.phase-art.composition i::after {
+  inset: 54% 0 auto 45%;
+  border-top: 1px solid currentColor;
+}
+.phase-art.comparison i { box-shadow: inset 8px 0 #d8beaa; }
+.phase-art.comparison i::after {
+  inset: -4px auto -4px 50%;
   width: 1px;
-  background: #fff8ec;
-  box-shadow: 0 0 3px #4a372a;
+  background: currentColor;
 }
-.phase-art.finished { padding: 2px 2px 4px; background: #fffbf3; box-shadow: 0 2px 0 -1px #e8d6bb; }
-.workflow-phase[aria-current] .phase-art { border-color: #ba6b51; }
+.phase-art.finished i { height: 14px; margin-top: 3px; }
+.phase-art.finished i::after {
+  inset: -4px auto auto -1.5px;
+  width: 8px;
+  height: 3px;
+  border: 1.5px solid currentColor;
+  border-bottom: 0;
+  border-radius: 2px 2px 0 0;
+}
+.workflow-phase[aria-current] .phase-art { border-color: #ba6b51; color: var(--accent); }
 .phase-caption { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.2; }
 .phase-caption strong { font-size: 14px; font-weight: 700; }
 .phase-caption small { text-align: left; }
@@ -182,7 +207,7 @@
   .capacity-group strong { font-size: 13px; }
   .capacity-mark { display: none; }
   .workflow-phase { grid-template-columns: 1fr; justify-items: center; gap: 3px; padding: 4px 2px; }
-  .phase-art { width: 37px; height: 27px; }
+  .phase-art { width: 30px; height: 27px; }
   .phase-caption { align-items: center; }
   .phase-caption strong { font-size: 12px; }
   .workflow-phase .phase-caption small { text-align: center; white-space: normal; font-size: 10px; }

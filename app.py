@@ -28,7 +28,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from imggen.config import ROOT, api_key_present, load_config
 from imggen.credentials import keychain_available, load_keychain_key, safe_error, save_keychain_key, validate_api_key
 from imggen.pipeline import App
-from imggen.plan import ingredient_names, panel_copy, prompts_for_slot, validate
+from imggen.plan import ingredient_names, panel_copy, validate
 from imggen.product_copy import COPY_TYPES
 from imggen.store import plan_slots, read_json
 
@@ -37,7 +37,7 @@ CATS = ["serum", "cream", "mask", "cleanser", "toner", "lip", "eye", "body", "ot
 SIZE_CN = {"big": "大", "medium": "中", "small": "小"}
 
 WEB = Path(__file__).resolve().parent / "web"
-APP_VERSION = "1.8.2"
+APP_VERSION = "1.8.3"
 
 
 def build_id() -> str:
@@ -786,6 +786,8 @@ def create_app(cfg: dict | None = None) -> FastAPI:
     @app.post("/api/review")
     async def api_review(request: Request):
         d = await request.json()
+        if d.get("action") == "trial-first":
+            return JSONResponse({"error": "试出首图功能已取消，请刷新工作台。"}, status_code=410)
         sid, v, slot, action = d["sku"], d["variant"], int(d["slot"]), d["action"]
         st = core.store
         if action in {"approve", "toggle"} and core.jobs.redo_for(sid, v, slot):
@@ -796,25 +798,12 @@ def create_app(cfg: dict | None = None) -> FastAPI:
             cur = st.current(sid, v, slot)
             pick = "gen" if cur and cur["file"] == cur["pasted"] else "pasted"
             st.set_review(sid, v, slot, pick=pick)
-        elif action in {"redo", "trial-first"}:
+        elif action == "redo":
             n = len(st.attempts(sid, v, slot))
             if n >= int(core.cfg.get("repair", {}).get("max_attempts_per_slot", 3)) + 3:
                 return JSONResponse({"error": f"这个图位已经出了 {n} 版，建议改计划里的文案/画面描述再试"})
             try:
-                if action == "trial-first":
-                    if slot != 1:
-                        raise ValueError("单张试图只支持首图 01。")
-                    label = st.label(sid)
-                    plan = st.plan(sid, v)
-                    if not label or not label.get("confirmed_at") or slot not in plan_slots(plan):
-                        raise ValueError("请先确认标签并准备好首图计划。")
-                    if len(prompts_for_slot(slot, plan, label, core.tpl, plan.get("faces", False))) != 1:
-                        raise ValueError("这个首图配置需要多张图片，无法用于单张试出。")
-                    if (not core.cfg.get("demo_mode") and not api_key_present()):
-                        raise ValueError("请先在设置中配置生成服务。")
-                    if spent() >= float(core.cfg["budget_usd_per_day"]):
-                        raise ValueError("今日预算已用完，暂不能试出首图。")
-                jid = core.generate(sid, v, slots=[slot], notes={slot: d.get("note", "") if action == "redo" else ""})
+                jid = core.generate(sid, v, slots=[slot], notes={slot: d.get("note", "")})
             except Exception as e:  # noqa: BLE001
                 return JSONResponse({"error": safe_error(e)})
             return JSONResponse({"ok": True, "job_id": jid})
@@ -934,11 +923,12 @@ def create_app(cfg: dict | None = None) -> FastAPI:
 <input type="hidden" name="token" value="{E(key_form_token)}">
 <button class="p">验证并保存</button></div>
 <p class="mute">验证通过后保存到这台 Mac 的钥匙串，立即生效。</p></form>""" if keychain_available() else '<p class="mute">在本机环境变量中设置 OPENAI_API_KEY。</p>'
-        mode_copy = "打开后使用演示结果，不调用模型。"
+        mode_switch = ("""<section class="card settings-section"><h2>当前使用演示模式</h2>
+<p><label><input type="checkbox" name="enable_live" value="1"> 切换到正式出图（按用量计费）</label></p>
+</section>""" if c.get("demo_mode") else "")
         model_link = '<a href="/settings?models=1">查看账号可用模型</a>'
         body = f"""{flash(request)}<section id="openai-api" class="card settings-section"><div class="row"><h2>生成服务</h2>{api}</div>
-{key_form}</section><form method="post" action="/settings" class="settings-form"><div class="card settings-section"><h2>使用模式</h2>
-<p><label><input type="checkbox" name="demo_mode" {'checked' if c.get('demo_mode') else ''}> 演示模式</label> <span class="mute">{mode_copy}</span></p></div>
+{key_form}</section><form method="post" action="/settings" class="settings-form">{mode_switch}
 <div class="cols2"><section class="card settings-section"><h2>出图与预算</h2>
 <p>每日预算（美元）<input type="number" step="0.5" name="budget" value="{E(c['budget_usd_per_day'])}"></p>
 <p>账号每分钟出图上限（IPM）<input type="number" name="ipm" value="{E((c.get('throughput') or {}).get('images_per_minute', 150))}"></p>
@@ -998,7 +988,7 @@ def create_app(cfg: dict | None = None) -> FastAPI:
         p = ROOT / "config.yaml"
         cur = yaml.safe_load((p if p.exists() else ROOT / "config.example.yaml").read_text(encoding="utf-8"))
         num = lambda k, d: float(f.get(k) or d)  # noqa: E731
-        cur["demo_mode"] = bool(f.get("demo_mode"))
+        cur["demo_mode"] = bool(core.cfg.get("demo_mode")) and f.get("enable_live") != "1"
         cur["budget_usd_per_day"] = num("budget", 10)
         th = cur.setdefault("throughput", {})
         th["images_per_minute"] = int(num("ipm", 150))
@@ -1016,7 +1006,7 @@ def create_app(cfg: dict | None = None) -> FastAPI:
                                                  "image_output": num("p_io", 30)}
         cur["text_pricing_usd_per_million_tokens"] = {"input": num("t_in", 0), "output": num("t_out", 0)}
         p.write_text(yaml.safe_dump(cur, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        core.reload(load_config())
+        core.reload(load_config(p))
         return back("/settings", "已保存")
 
     # ------------------------------------------------------------ ledger

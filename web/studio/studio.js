@@ -22,10 +22,10 @@
     generating: '生成中', empty: '待生成', flagged: '有提示', error: '失败'
   };
   const stageSets = [
-    ['资料', ['new', 'reading', 'confirm', 'error']],
-    ['构图', ['ready', 'queued', 'generating', 'interrupted']],
-    ['校样', ['proof']],
-    ['成品', ['done']]
+    ['资料', ['new', 'reading', 'confirm', 'error'], 'material'],
+    ['构图', ['ready', 'queued', 'generating', 'interrupted'], 'composition'],
+    ['校样', ['proof'], 'comparison'],
+    ['成品', ['done'], 'finished']
   ];
   const isReviewable = slot => slot?.image && !slot.busy && ['ready', 'flagged'].includes(slot.status);
   const details = new Map();
@@ -66,8 +66,6 @@
   const productFor = id => products.find(product => product.id === id);
   const item = () => productFor(selected);
   const currentSlot = () => item()?.slots.find(slot => slot.id === activeSlot);
-  const canTrialFirst = product => product.hasConfirmedLabel && !product.activeJobs.length &&
-    product.slots.some(slot => slot.id === 1 && slot.raw && !slot.skip && !slot.busy);
   const budget = () => Number(capacity.budget_usd_per_day);
   const spent = () => Number(capacity.spent_today_usd);
   const budgetExceeded = () => Number.isFinite(budget()) && spent() >= budget();
@@ -109,7 +107,7 @@
 
   function renderTop() {
     const service = $('#service-mode');
-    const serviceLabel = {live: '真实出图', demo: '演示模式', unconfigured: '设置出图服务'}[generationMode];
+    const serviceLabel = {live: '正式出图', demo: '演示模式', unconfigured: '设置出图服务'}[generationMode];
     service.textContent = serviceLabel || '';
     service.dataset.mode = generationMode;
     service.hidden = !serviceLabel;
@@ -140,19 +138,13 @@
     const count = stage => products.filter(product => product.stage === stage).length;
     const summaries = [`${count('confirm')} 待确认`, `${count('generating')} 生成 · ${count('queued')} 排队`,
       `${count('proof')} 待校样`, `${count('done')} 已归档`];
-    const artwork = [
-      ['material', 'proof-source'], ['composition', 'slot-03'],
-      ['comparison', 'proof-current', 'proof-previous'], ['finished', 'slot-06']
-    ];
     const workflow = $('#workflow');
     const focused = workflow.contains(document.activeElement) ? document.activeElement.dataset.flow : null;
-    workflow.innerHTML = stageSets.map(([name, stages], index) => {
-      const [style, ...photos] = artwork[index];
-      const images = photos.map(photo => `<img src="/studio/assets/${photo}.webp" alt="">`).join('');
+    workflow.innerHTML = stageSets.map(([name, stages, symbol], index) => {
       return `<button type="button" class="workflow-phase" data-flow="${index}"
         ${stages.includes(current) ? 'aria-current="step"' : ''}
         ${products.some(product => stages.includes(product.stage)) ? '' : 'disabled'}>
-        <span class="phase-art ${style}" aria-hidden="true">${images}</span>
+        <span class="phase-art ${symbol}" aria-hidden="true"><i></i></span>
         <span class="phase-caption"><strong>${name}</strong><small>${summaries[index]}</small></span></button>`;
     }).join('');
     if (focused != null) workflow.querySelector(`[data-flow="${focused}"]`)?.focus({preventScroll: true});
@@ -247,7 +239,7 @@
         ${budgetExceeded() ? 'disabled' : ''}>${product.stage === 'new' ? '读取包装标签' : '重新识别'}</button>` : ''}
       ${available && product.canResume ? `<div class="focus-start">
         ${hasPlanIssues ? `<a class="button" target="_blank" rel="noopener" href="/sku/${encodeURIComponent(product.id)}?variant=${encodeURIComponent(product.variant)}">查看构图问题</a>` : `<button class="button primary" type="button" data-action="continue-suite" ${budgetExceeded() ? 'disabled' : ''}>
-          ${product.generationError ? '继续生成缺少图位' : '开始生成'}</button>`}
+          ${product.generationError ? '继续生成缺少图位' : '生成整套'}</button>`}
         ${product.hasConfirmedLabel && !product.slots.some(slot => slot.image) ? '<button type="button" class="button" data-action="open-label">查看确认标签</button>' : ''}
       </div>` : ''}
       ${latest ? `<div class="progress-preview"><figure class="preview-print">${thumb(latest.image, latest.name)}</figure>
@@ -299,11 +291,11 @@
     const copyBusy = busyActions.has(product.id) || product.activeJobs.some(job => job.kind === '卖点提炼');
     const copyError = copyErrors.get(product.id) || (copyJob?.state === 'error' ? displayError(copyJob.error) : '');
     const key = JSON.stringify([product.id, product.variant, product.stage, product.error, product.archive,
-      activeSlot, split, compareMode, versionIndex, referenceOnly, showRedo, reviewArchived, budgetExceeded(), generationMode,
+      activeSlot, split, compareMode, versionIndex, referenceOnly, showRedo, reviewArchived, budgetExceeded(),
       product.slots.map(slot => [slot.status, slot.versionKey, slot.image, slot.busy, slot.error, slot.flags]),
       currentDetails?.label?.confirmed_at, currentDetails?.label_draft?.transcribed_at,
       currentDetails?.product_copy?.id, currentDetails?.product_copy?.state, copyError, copyBusy,
-      busyActions.has(`${product.id}:${product.variant}:${activeSlot}`), canTrialFirst(product)]);
+      busyActions.has(`${product.id}:${product.variant}:${activeSlot}`)]);
     if (!force && key === focusSignature) return;
     if (!force && (editingFocus() || showRedo && focus.querySelector('.proof-redo'))) {
       if (budgetExceeded()) focus.querySelectorAll('[data-action="submit-redo"], [data-action="confirm-label"], [data-action="extract-copy"]')
@@ -345,16 +337,9 @@
       ? `<label class="focus-variant">套图 <select id="focus-variant">${product.variantNames.map(name =>
         `<option value="${escape(name)}"${name === product.variant ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select></label>`
       : `套图 ${escape(product.variant)}`;
-    const trial = canTrialFirst(product) && !isLabelMode(product);
-    const estimate = Number(capacity.est_usd_per_image);
-    const trialTitle = generationMode === 'demo' ? '生成一张演示首图' :
-      Number.isFinite(estimate) ? `只生成首图 01，预计 $${estimate.toFixed(3)}` : '只生成首图 01';
     focus.innerHTML = `<header class="focus-head"><div><h2>${escape(product.name)}</h2>
       <small>${escape(product.id)} · ${variantOptions}</small></div>
-      <div class="focus-tools">${stageLabel(product)}${trial ? `<button type="button" class="button slim trial-first"
-        data-action="trial-first" title="${escape(trialTitle)}"
-        ${budgetExceeded() || !['live', 'demo'].includes(generationMode) || busyActions.has(`${product.id}:${product.variant}:1`) ? 'disabled' : ''}>
-        ${generationMode === 'demo' ? '演示首图 · 1 张' : '试出首图 · 1 张'}</button>` : ''}
+      <div class="focus-tools">${stageLabel(product)}
       <button type="button" class="button slim" data-action="close-focus" aria-label="关闭焦点面板">关闭</button></div></header>
       <section class="focus-inner">${inside}</section>`;
     renderedSlot = slotKey;
@@ -679,23 +664,6 @@
     });
   }
 
-  function trialFirst() {
-    const product = item();
-    if (!product || !canTrialFirst(product) || !['live', 'demo'].includes(generationMode)) return;
-    return runAction(`${product.id}:${product.variant}:1`, async () => {
-      requireBudget();
-      await post('/api/review', {sku: product.id, variant: product.variant, slot: 1, action: 'trial-first'});
-      if (selected === product.id && item()?.variant === product.variant) {
-        activeSlot = 1;
-        resetProof();
-        if (filter === 'done') filter = 'all';
-        if (editingFocus()) document.activeElement.blur();
-      }
-      await refreshProduct(product.id);
-      toast('只提交了首图 01。完成后会更新到这个图位。');
-    });
-  }
-
   async function upload(images) {
     const files = [...images].filter(file => file?.type.startsWith('image/') ||
       /\.(?:png|jpe?g|webp|heic|heif|gif|bmp|tiff?)$/i.test(file?.name || ''));
@@ -743,7 +711,6 @@
     'continue-suite': () => startOrRetry('start'),
     'retry-label': () => startOrRetry('read-label'),
     'refresh-board': refreshBoard,
-    'trial-first': trialFirst,
     'submit-redo': () => reviewAction('redo'),
     'retry-slot': () => reviewAction('redo'),
     'approve': () => reviewAction('approve'),

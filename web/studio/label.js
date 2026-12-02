@@ -172,7 +172,7 @@
         (budgetExhausted ? '<p class="lc-warning-text">今日预算已用完，暂不能开始生成。</p>' : '') +
         '<button type="button" class="lc-confirm" data-action="confirm-label"' +
           (busy || budgetExhausted ? ' disabled' : '') + '><span>' +
-          (confirmed ? '开始生成' : '确认并开始生成') +
+          (confirmed ? '生成整套' : '确认标签并生成整套') +
           '</span><span class="lc-quote">约 $0.35</span></button><kbd>⌘ Enter</kbd>' +
       '</div></section>';
   }

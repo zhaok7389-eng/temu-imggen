@@ -18,8 +18,11 @@ def test_landing_and_packaged_assets(tmp_path):
     assert studio.status_code == 200 and "珂学家电商套图工作台" in studio.text
     assert studio.headers["cache-control"] == "no-store"
     for asset in ("studio.css", "header.css", "label.css", "proof.css", "studio.js", "data.js", "label.js",
-                  "proof.js", "assets/proof-source.webp"):
+                  "proof.js"):
         assert client.get(f"/studio/{asset}").status_code == 200
+    studio_script = client.get("/studio/studio.js").text
+    assert "trial-first" not in studio_script
+    assert "/studio/assets/" not in studio_script
     landing = client.get("/showcase")
     assert landing.status_code == 200
     assert 'href="/library#drop-area"' in landing.text

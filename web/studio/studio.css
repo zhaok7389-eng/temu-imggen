@@ -276,7 +276,6 @@ kbd {
 .focus-head h2 { font-size: 21px; letter-spacing: -.025em; margin-bottom: 2px; overflow-wrap: anywhere; }
 .focus-head .status { margin-right: 6px; }
 .focus-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
-.focus-tools .trial-first:not(:disabled) { color: var(--accent); border-color: #d8b5a4; }
 .focus-head small { font-size: 11px; font-variant-numeric: tabular-nums; }
 .focus-inner { padding: 9px 10px 10px; }
 .focus-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }

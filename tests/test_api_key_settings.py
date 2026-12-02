@@ -1,6 +1,8 @@
 import os
 import re
 
+import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 import app as web
@@ -39,3 +41,29 @@ def test_api_key_settings_validate_before_save_and_do_not_echo(tmp_path, monkeyp
     assert "API 密钥已验证并保存" in result.text
     assert saved == [key] and os.environ.get("OPENAI_API_KEY") == key
     assert key not in result.text and key not in str(result.url)
+
+
+@pytest.mark.parametrize("initial_demo", [False, True])
+def test_settings_only_leave_demo_after_explicit_switch(tmp_path, monkeypatch, initial_demo):
+    cfg = load_config(web.ROOT / "config.example.yaml")
+    cfg.update(workspace=str(tmp_path / "workspace"), demo_mode=initial_demo)
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    monkeypatch.setattr(web, "ROOT", tmp_path)
+    app = web.create_app(cfg)
+    client = TestClient(app)
+
+    page = client.get("/settings").text
+    assert 'name="demo_mode"' not in page
+    assert ('name="enable_live"' in page) == initial_demo
+    for fields in ({"budget": "14"}, {"demo_mode": "on"}):
+        assert client.post("/settings", data=fields, follow_redirects=False).status_code == 303
+        assert load_config(config_path)["demo_mode"] is initial_demo
+        assert app.state.core.cfg["demo_mode"] is initial_demo
+
+    if initial_demo:
+        assert "按用量计费" in page
+        assert client.post("/settings", data={"enable_live": "1"}, follow_redirects=False).status_code == 303
+        assert load_config(config_path)["demo_mode"] is False
+        assert app.state.core.cfg["demo_mode"] is False
+        assert 'name="enable_live"' not in client.get("/settings").text
